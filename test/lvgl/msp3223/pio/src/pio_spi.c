@@ -65,4 +65,3 @@ void __time_critical_func(pio_spi_write8_read8_blocking)(const pio_spi_inst_t *s
         }
     }
 }
-

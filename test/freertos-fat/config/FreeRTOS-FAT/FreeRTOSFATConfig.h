@@ -352,5 +352,7 @@ implementation, so I have to set it to 1 here, so it is not defined. */
 conform with the coding standard, so use this function with care! */
 #define ffconfigUSE_DELTREE					1
 
+#define ffconfigNO_ASSERT                   0
+
 // #define ffconfigDEBUG                       1
 #endif /* _FF_CONFIG_H_ */

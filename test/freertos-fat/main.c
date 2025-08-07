@@ -18,6 +18,7 @@
 #include "ff_sddisk.h"
 #include "ff_stdio.h"
 #include "ff_utils.h"
+#include "sd_card.h"
 
 #include "hw_config.h"
 
@@ -36,6 +37,8 @@
 #define BUFFER_LEN      80
 
 #define FS_NAME         "sd0"
+
+extern sd_card_t sd_card;
 
 // Perform initialisation
 int pico_led_init(void) {
@@ -105,6 +108,10 @@ void sd_task(void *params)
     FF_Disk_t *pxDisk = NULL;
 
     pxDisk = FF_SDDiskInit(FS_NAME);
+    puts("Began SD task");
+    sd_lock(&sd_card);
+    puts("SD locked");
+// sd_spi_unlock
     if(pxDisk != NULL)
     {
         printf("Init disk: SUCCESS\n");

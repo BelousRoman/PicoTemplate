@@ -1,37 +1,34 @@
 #include "ft6336u.h"
 
-static struct MSP3223 *_display;
+static bool _initialized = false;
+static struct ft6336_t *_ft6336 = NULL;
+static struct msp3223_pinout_t *_pinout = NULL;
+static struct msp3223_dimensions_t *_dims = NULL;
 
 #ifndef PICO_LVGL_BUILD
 static void touch_callback(uint gpio, __unused uint32_t events);
 #endif
 
-bool ft6336_init(struct MSP3223 *display)
+bool ft6336_init(struct ft6336_t *ft6336, struct msp3223_pinout_t *pinout, struct msp3223_dimensions_t * dims)
 {
-    _display = display;
+    _ft6336 = ft6336;
+    _pinout = pinout;
+    _dims = dims;
 
-    gpio_init(_display->ctp_rst);
-    gpio_set_dir(_display->ctp_rst, GPIO_OUT);
-    gpio_put(_display->ctp_rst, RST_IDLE);
+    gpio_init(_pinout->ctp_rst);
+    gpio_set_dir(_pinout->ctp_rst, GPIO_OUT);
+    gpio_put(_pinout->ctp_rst, RST_IDLE);
 
-    gpio_init(_display->ctp_int);
-    gpio_pull_up(_display->ctp_int);
+    gpio_init(_pinout->ctp_int);
+    gpio_pull_up(_pinout->ctp_int);
 
 #ifndef PICO_LVGL_BUILD
-    gpio_set_irq_enabled_with_callback(_display->ctp_int, GPIO_IRQ_EDGE_RISE, true, touch_callback); // GPIO_IRQ_LEVEL_LOW
+    gpio_set_irq_enabled_with_callback(_pinout->ctp_int, GPIO_IRQ_EDGE_RISE, true, touch_callback); // GPIO_IRQ_LEVEL_LOW
 #endif
 
-    _display->i2c_freq = i2c_init(_display->i2c, display->i2c_freq);
-    // i2c_set_slave_mode(i2c, false, 0);
-    gpio_pull_up(_display->ctp_scl);
-    gpio_pull_up(_display->ctp_sda);
-    gpio_set_function(_display->ctp_scl, GPIO_FUNC_I2C);
-    gpio_set_function(_display->ctp_sda, GPIO_FUNC_I2C);
-    
-
-    gpio_put(_display->ctp_rst, RST_RESET);
+    gpio_put(_pinout->ctp_rst, RST_RESET);
     vTaskDelay(20);
-    gpio_put(_display->ctp_rst, RST_IDLE);
+    gpio_put(_pinout->ctp_rst, RST_IDLE);
     vTaskDelay(500);
 
 #ifdef PICO_LVGL_BUILD
@@ -41,20 +38,13 @@ bool ft6336_init(struct MSP3223 *display)
 #endif
 
 #ifndef PICO_LVGL_BUILD
-    _display->tp_x1 = 0;
-    _display->tp_y1 = 0;
-    _display->tp_x2 = 0;
-    _display->tp_y2 = 0;
+    _ft6336->tp_x1 = 0;
+    _ft6336->tp_y1 = 0;
+    _ft6336->tp_x2 = 0;
+    _ft6336->tp_y2 = 0;
 #endif
 
-    printf("FT6336U_ID_G_THGROUP: %d, FT6336U_ID_G_PERIODACTIVE: %d\n", 
-            ft6336_read_register(FT6336U_ID_G_PMODE), 
-            ft6336_read_register(FT6336U_ID_G_PERIODACTIVE));
-    // ft6336_send_register_w_data(FT6336U_ID_G_THGROUP, (uint8_t []){15}, 1);
-    ft6336_send_register_w_data(FT6336U_ID_G_PERIODACTIVE, (uint8_t []){0x4}, 1);
-    printf("FT6336U_ID_G_THGROUP: %d, FT6336U_ID_G_PERIODACTIVE: %d\n", 
-        ft6336_read_register(FT6336U_ID_G_PMODE), 
-        ft6336_read_register(FT6336U_ID_G_PERIODACTIVE));
+    _initialized = true;
 
     return true;
 }
@@ -62,7 +52,7 @@ bool ft6336_init(struct MSP3223 *display)
 #ifndef PICO_LVGL_BUILD
 void touch_callback(uint gpio, __unused uint32_t events)
 {
-    if (gpio == _display->ctp_int)
+    if (gpio == _pinout->ctp_int)
     {
         static uint8_t touches;
 
@@ -72,16 +62,16 @@ void touch_callback(uint gpio, __unused uint32_t events)
         {
         case 1:
         {
-            ft6336_read_one_touch(&_display->tp_x1, &_display->tp_y1);
+            ft6336_read_one_touch(&_ft6336->tp_x1, &_ft6336->tp_y1);
 
-            printf("Read 1 touch at %d:%d\n", _display->tp_x1, _display->tp_y1);
+            printf("Read 1 touch at %d:%d\n", _ft6336->tp_x1, _ft6336->tp_y1);
         }
             break;
         case 2:
         {
-            ft6336_read_two_touches(&_display->tp_x1, &_display->tp_y1, &_display->tp_x2, &_display->tp_y2);
+            ft6336_read_two_touches(&_ft6336->tp_x1, &_ft6336->tp_y1, &_ft6336->tp_x2, &_ft6336->tp_y2);
 
-            printf("Read 2 touches at %d:%d and %d:%d\n", _display->tp_x1, _display->tp_y1, _display->tp_x2, _display->tp_y2);
+            printf("Read 2 touches at %d:%d and %d:%d\n", _ft6336->tp_x1, _ft6336->tp_y1, _ft6336->tp_x2, _ft6336->tp_y2);
         }
             break;
         default:
@@ -99,7 +89,7 @@ void ft6336_read_one_touch(uint16_t *x1, uint16_t *y1)
     *x1 = ((ft6336_read_register(FT6336U_P1_YH) & 0b00001111) << 8) | ft6336_read_register(FT6336U_P1_YL);
     *y1 = ((ft6336_read_register(FT6336U_P1_XH) & 0b00111111) << 8) | ft6336_read_register(FT6336U_P1_XL);
 
-    switch (_display->orientation)
+    switch (_dims->orientation)
     {
     case TOP_LEFT_PORTRAIT:
     {
@@ -116,13 +106,13 @@ void ft6336_read_one_touch(uint16_t *x1, uint16_t *y1)
     case TOP_RIGHT_PORTRAIT:
     {
         uint16_t tmp = *x1;
-        *x1 = abs(_display->width - *y1);
+        *x1 = abs(_dims->width - *y1);
         *y1 = tmp;
     }
         break;
     case TOP_RIGHT_LANDSCAPE:
     {
-        *y1 = abs(_display->height - *y1);
+        *y1 = abs(_dims->height - *y1);
     }
         break;
     case BOTTOM_LEFT_PORTRAIT:
@@ -131,12 +121,12 @@ void ft6336_read_one_touch(uint16_t *x1, uint16_t *y1)
         *x1 = *y1;
         *y1 = tmp;
 
-        *y1 = abs(_display->height - *y1);
+        *y1 = abs(_dims->height - *y1);
     }
         break;
     case BOTTOM_LEFT_LANDSCAPE:
     {
-        *x1 = abs(_display->width - *x1);
+        *x1 = abs(_dims->width - *x1);
     }
         break;
     case BOTTOM_RIGHT_PORTRAIT:
@@ -145,14 +135,14 @@ void ft6336_read_one_touch(uint16_t *x1, uint16_t *y1)
         *x1 = *y1;
         *y1 = tmp;
 
-        *x1 = abs(_display->width - *x1);
-        *y1 = abs(_display->height - *y1);
+        *x1 = abs(_dims->width - *x1);
+        *y1 = abs(_dims->height - *y1);
     }
         break;
     case BOTTOM_RIGHT_LANDSCAPE:
     {
-        *x1 = abs(_display->width - *x1);
-        *y1 = abs(_display->height - *y1);
+        *x1 = abs(_dims->width - *x1);
+        *y1 = abs(_dims->height - *y1);
     }
         break;
     default:
@@ -168,8 +158,7 @@ void ft6336_read_two_touches(uint16_t *x1, uint16_t *y1, uint16_t *x2, uint16_t 
     *x2 = ((ft6336_read_register(FT6336U_P2_XH) & 0b00111111) << 8) | ft6336_read_register(FT6336U_P2_XL);
     *y2 = ((ft6336_read_register(FT6336U_P2_YH) & 0b00001111) << 8) | ft6336_read_register(FT6336U_P2_YL);
 
-    switch (_display->orientation)
-    {
+    switch (_dims->orientation) {
     case TOP_LEFT_PORTRAIT:
     {
         uint16_t tmp = *x1;
@@ -189,19 +178,19 @@ void ft6336_read_two_touches(uint16_t *x1, uint16_t *y1, uint16_t *x2, uint16_t 
     case TOP_RIGHT_PORTRAIT:
     {
         uint16_t tmp = *x1;
-        *x1 = abs(_display->width - *y1);
+        *x1 = abs(_dims->width - *y1);
         *y1 = tmp;
 
         tmp = *x2;
-        *x2 = abs(_display->width - *y2);
+        *x2 = abs(_dims->width - *y2);
         *y2 = tmp;
     }
         break;
     case TOP_RIGHT_LANDSCAPE:
     {
-        *y1 = abs(_display->height - *y1);
+        *y1 = abs(_dims->height - *y1);
 
-        *y2 = abs(_display->height - *y2);
+        *y2 = abs(_dims->height - *y2);
     }
         break;
     case BOTTOM_LEFT_PORTRAIT:
@@ -210,20 +199,20 @@ void ft6336_read_two_touches(uint16_t *x1, uint16_t *y1, uint16_t *x2, uint16_t 
         *x1 = *y1;
         *y1 = tmp;
 
-        *y1 = abs(_display->height - *y1);
+        *y1 = abs(_dims->height - *y1);
 
         tmp = *x2;
         *x2 = *y2;
         *y2 = tmp;
 
-        *y2 = abs(_display->height - *y2);
+        *y2 = abs(_dims->height - *y2);
     }
         break;
     case BOTTOM_LEFT_LANDSCAPE:
     {
-        *x1 = abs(_display->width - *x1);
+        *x1 = abs(_dims->width - *x1);
 
-        *x2 = abs(_display->width - *x2);
+        *x2 = abs(_dims->width - *x2);
     }
         break;
     case BOTTOM_RIGHT_PORTRAIT:
@@ -232,24 +221,24 @@ void ft6336_read_two_touches(uint16_t *x1, uint16_t *y1, uint16_t *x2, uint16_t 
         *x1 = *y1;
         *y1 = tmp;
 
-        *x1 = abs(_display->width - *x1);
-        *y1 = abs(_display->height - *y1);
+        *x1 = abs(_dims->width - *x1);
+        *y1 = abs(_dims->height - *y1);
 
         tmp = *x2;
         *x2 = *y2;
         *y2 = tmp;
 
-        *x2 = abs(_display->width - *x2);
-        *y2 = abs(_display->height - *y2);
+        *x2 = abs(_dims->width - *x2);
+        *y2 = abs(_dims->height - *y2);
     }
         break;
     case BOTTOM_RIGHT_LANDSCAPE:
     {
-        *x1 = abs(_display->width - *x1);
-        *y1 = abs(_display->height - *y1);
+        *x1 = abs(_dims->width - *x1);
+        *y1 = abs(_dims->height - *y1);
 
-        *x2 = abs(_display->width - *x2);
-        *y2 = abs(_display->height - *y2);
+        *x2 = abs(_dims->width - *x2);
+        *y2 = abs(_dims->height - *y2);
     }
         break;
     default:
@@ -259,7 +248,7 @@ void ft6336_read_two_touches(uint16_t *x1, uint16_t *y1, uint16_t *x2, uint16_t 
 
 void ft6336_send_register(uint8_t reg)
 {
-    i2c_write_blocking(_display->i2c, FT6336U_ADDR, &reg, 1, false);
+    i2c_write_blocking(_ft6336->i2c, FT6336U_ADDR, &reg, 1, false);
 }
 
 void ft6336_send_register_w_data(uint8_t reg, uint8_t *arg, int len)
@@ -273,7 +262,7 @@ void ft6336_send_register_w_data(uint8_t reg, uint8_t *arg, int len)
     data[0] = reg;
     strncat(&data[1], arg, len);
 
-    i2c_write_blocking(_display->i2c, FT6336U_ADDR, data, data_size, false);
+    i2c_write_blocking(_ft6336->i2c, FT6336U_ADDR, data, data_size, false);
 
     vPortFree(data);
 }
@@ -281,7 +270,7 @@ void ft6336_send_register_w_data(uint8_t reg, uint8_t *arg, int len)
 uint8_t ft6336_read_register(uint8_t reg)
 {
     uint8_t rxdata = 0;
-    i2c_write_blocking(_display->i2c, FT6336U_ADDR,&reg, 1, false);
-    i2c_read_blocking(_display->i2c, FT6336U_ADDR, &rxdata, 1, false);
+    i2c_write_blocking(_ft6336->i2c, FT6336U_ADDR,&reg, 1, false);
+    i2c_read_blocking(_ft6336->i2c, FT6336U_ADDR, &rxdata, 1, false);
     return rxdata;
 }

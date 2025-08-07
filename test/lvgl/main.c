@@ -2,7 +2,7 @@
 
 #ifdef CYW43_WL_GPIO_LED_PIN
 #include "pico/cyw43_arch.h"
-#endif
+#endif // CYW43_WL_GPIO_LED_PIN
 
 #include "pico/bootrom.h"
 #include "hardware/spi.h"
@@ -11,7 +11,7 @@
 	#include "FreeRTOS.h"
 	#include "task.h"
 	#include "queue.h"
-#endif
+#endif // PICO_FREERTOS_BUILD
 
 #ifdef PICO_FREERTOS_FAT_BUILD
 	#include "ff_headers.h"
@@ -20,44 +20,46 @@
 	#include "ff_utils.h"
 
 	#include "hw_config.h"
-#endif
+#endif // PICO_FREERTOS_FAT_BUILD
 
 #include "lvgl.h"
-
-// #include "demos/stress/lv_demo_stress.h"
-// #include "demos/lv_demos.h"
-// #include "lv_demos.h"
-#include "display.h"
+#include "msp3223.h"
 
 #ifndef TEMPLATE_STR
 #define TEMPLATE_STR    "No template string provided"
 #endif // TEMPLATE_STR
 
-struct MSP3223 msp3223 = {
+struct msp3223_t msp3223 = {
+	.ili9341 = {
 #ifdef _PIO_SPI_H
-	.spi.pio = pio0,
-	.spi.sm = 0,
+		.mode = MODE_PIO,
 #else
-	.spi = SPI_INST,
+		.mode = MODE_SPI,
 #endif
-	.spi_freq = SPI_FREQ,
-	.pwm_freq = PWM_FREQ,
-	.pwm_duty = PWM_DUTY,
-	.i2c = I2C_INST,
-	.i2c_freq = I2C_FREQ,
-	.spi_sck = SPI_SCK,
-	.spi_tx = SPI_TX,
-	.spi_rx = SPI_RX,
-	.lcd_cs = LCD_CS,
-	.lcd_rst = LCD_RST,
-	.lcd_rs = LCD_RS,
-	.lcd_led = LED_PWM,
-	.sd_cs = SD_CS,
-	.ctp_rst = CTP_RST,
-	.ctp_int = CTP_INT,
-	.ctp_sda = CTP_SDA,
-	.ctp_scl = CTP_SCL,
-	.orientation = BOTTOM_LEFT_LANDSCAPE
+	},
+#ifdef PICO_FAT_BUILD
+	.sd = {
+		// "device_name" is arbitrary:
+		.device_name = FS_NAME,
+		// "mount_point" must be a directory off the file system's root directory and must be an absolute path:
+		.mount_point = "/"FS_NAME,
+		.type = SD_IF_SPI,
+		.spi_if_p = &(sd_spi_if_t){  // Pointer to the SPI interface driving this card
+			.spi = &(spi_t){  // Pointer to the SPI driving this card
+				.hw_inst = SPI_INST,  // RP2040 SPI component
+				.sck_gpio = SPI_SCK,
+				.mosi_gpio = SPI_TX,
+				.miso_gpio = SPI_RX,
+				.baud_rate = 12 * 1000 * 1000,  // Actual frequency: 10416666.
+				.mutex = NULL,
+			},
+    		.ss_gpio = SD_CS  // The SPI slave select GPIO for this SD card
+		}
+	},
+#endif
+	.dims = {
+		.orientation = TOP_RIGHT_LANDSCAPE
+	}
 };
 
 lv_draw_buf_t *buf1 = NULL;
@@ -77,6 +79,9 @@ static void slider_event_cb(lv_event_t * e)
 
 void flush_screen_cb(lv_display_t *display, const lv_area_t *area, uint8_t *buf)
 {
+	if (gpio_get(msp3223.pins.sd_cs) != 1)
+		return;
+
 	ili9341_set_window(area->x1, area->y1, area->x2, area->y2);
 
 	// ideally use by hardware
@@ -91,7 +96,7 @@ void flush_screen_cb(lv_display_t *display, const lv_area_t *area, uint8_t *buf)
 
 void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
 {
-	if (gpio_get(msp3223.ctp_int) == 0)
+	if (gpio_get(msp3223.pins.ctp_int) == 0 && ft6336_read_register(FT6336U_TD_STATUS) > 0)
 	{
 		ft6336_read_one_touch((uint16_t *)&data->point.x, (uint16_t *)&data->point.y);
 
@@ -130,22 +135,32 @@ void init_gui() {
 
 void lvgl_task(void *args) 
 {
-	display_init(&msp3223);
+	// display_init(&msp3223);
+	msp3223_default_init(&msp3223);
+
+	// SemaphoreHandle_t mutex_inst = xSemaphoreCreateMutex();
+	// mutex_inst = mutex_inst;
+
+	// TaskHandle_t mutex_ret = xSemaphoreGetMutexHolder(mutex_inst);
+	// printf("%d - %d\n", xTaskGetCurrentTaskHandle(), mutex_ret);
+	// xSemaphoreTake(mutex_inst, pdMS_TO_TICKS(1000));
+	// mutex_ret = xSemaphoreGetMutexHolder(mutex_inst);
+	// printf("%d - %d\n", xTaskGetCurrentTaskHandle(), mutex_ret);
 
 	lv_init();
 
 	lv_tick_set_cb(xTaskGetTickCount); // or since_ms()
 
 	/* Create a display */
-	lv_display_t *display = lv_display_create(msp3223.width, msp3223.height);
+	lv_display_t *display = lv_display_create(msp3223.dims.width, msp3223.dims.height);
 	// lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
 	// lv_disp_set_default(display);
 
     lv_display_set_flush_cb(display, flush_screen_cb);
 
 	/* Set draw buffers for display */
-    buf1 = lv_draw_buf_create(msp3223.width, (msp3223.height/10), LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
-    buf2 = lv_draw_buf_create(msp3223.width, (msp3223.height/10), LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
+    buf1 = lv_draw_buf_create(msp3223.dims.width, (msp3223.dims.height/10), LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
+    buf2 = lv_draw_buf_create(msp3223.dims.width, (msp3223.dims.height/10), LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
     lv_display_set_draw_buffers(display, buf1, buf2);
     lv_display_set_render_mode(display, LV_DISPLAY_RENDER_MODE_PARTIAL);
 
@@ -180,11 +195,18 @@ void lvgl_task(void *args)
 	vTaskDelete(NULL);
 }
 
+// void led_cs(uint gpio, __unused uint32_t events)
+// {
+// 	printf("LED CS\n");
+// }
+
 int main()
 {
 	stdio_init_all();
     
 	puts(TEMPLATE_STR);
+
+	// gpio_set_irq_enabled_with_callback(msp3223.lcd_cs, GPIO_IRQ_EDGE_FALL, true, led_cs); // GPIO_IRQ_LEVEL_LOW
 
 #ifndef PICO_FREERTOS_BUILD
 	reset_usb_boot(0, 0);

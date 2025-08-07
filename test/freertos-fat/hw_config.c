@@ -49,7 +49,7 @@ static sd_spi_if_t spi_if = {
 };
 
 /* Configuration of the SD Card socket object */
-static sd_card_t sd_card = {
+sd_card_t sd_card = {
     // "device_name" is arbitrary:
     .device_name = "sd0",
     // "mount_point" must be a directory off the file system's root directory and must be an absolute path:

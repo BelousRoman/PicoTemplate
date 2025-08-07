@@ -69,7 +69,7 @@ pico_sdk_init()
 include(FetchContent)
 
 # Get libs sources if include variable(s) is not 'false'
-if (NOT ${INCLUDE_FREERTOS} MATCHES false)
+if (${INCLUDE_FREERTOS} MATCHES true)
 	FetchContent_Declare(FreeRTOS_Kernel
 	  	GIT_REPOSITORY 		https://github.com/raspberrypi/FreeRTOS-Kernel.git
 	  	GIT_TAG        		main
@@ -83,7 +83,7 @@ if (NOT ${INCLUDE_FREERTOS} MATCHES false)
 	
 	include(${FREERTOS_KERNEL_PATH}/${FREERTOS_PORT_PATH}/FreeRTOS_Kernel_import.cmake)
 
-	if (NOT ${INCLUDE_FAT} MATCHES false)
+	if (${INCLUDE_FAT} MATCHES true)
 		FetchContent_Declare(FreeRTOS_FAT
 			GIT_REPOSITORY 	https://github.com/FreeRTOS/Lab-Project-FreeRTOS-FAT.git
 			GIT_TAG        	main
@@ -110,7 +110,7 @@ if (NOT ${INCLUDE_FREERTOS} MATCHES false)
 	endif()
 endif()
 
-if (NOT ${INCLUDE_LVGL} MATCHES false)
+if (${INCLUDE_LVGL} MATCHES true)
 	FetchContent_Declare(LVGL
 		# GIT_REPOSITORY 		https://github.com/lvgl/lvgl.git
 		GIT_REPOSITORY 		git@github.com:lvgl/lvgl.git

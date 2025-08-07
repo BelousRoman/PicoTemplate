@@ -129,7 +129,7 @@
 #define ENABLE_3_GAMMA_CTL                      0xF2 // Enable 3 gamma
 #define PUMP_RATIO_CTL                          0xF7 // Pump ratio control
 
-bool ili9341_init(struct MSP3223 *);
+bool ili9341_init(struct ili9341_t *, struct msp3223_pinout_t *, struct msp3223_dimensions_t *);
 bool ili9341_set_orientation(int orientation);
 uint16_t ili9341_serialize_rgb24(uint8_t red, uint8_t green, uint8_t blue);
 uint16_t ili9341_set_back_color(uint16_t color);

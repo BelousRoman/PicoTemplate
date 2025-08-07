@@ -70,7 +70,7 @@
 // 0xBD-0xCF Reserved
 #define FT6336U_ID_G_SPEC_GESTURE_ENABLE    0XD0 // Special gesture mode enable
 
-bool ft6336_init(struct MSP3223 *);
+bool ft6336_init(struct ft6336_t *ft6336, struct msp3223_pinout_t *pinout, struct msp3223_dimensions_t * dims);
 
 void ft6336_read_one_touch(uint16_t *x1, uint16_t *y1);
 void ft6336_read_two_touches(uint16_t *x1, uint16_t *y1, uint16_t *x2, uint16_t *y2);

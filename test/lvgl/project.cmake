@@ -1,12 +1,11 @@
 cmake_minimum_required(VERSION 3.13)
 
-include(${CMAKE_CURRENT_LIST_DIR}/msp3223/display.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/msp3223/msp3223.cmake)
 
 # Add headers and sources
 if (NOT ${INCLUDE_FREERTOS} MATCHES false AND NOT ${INCLUDE_FAT} MATCHES false)
 	add_executable(${PROJECT_NAME}
 	${PROJECT_DIR}/main.c
-	${PROJECT_DIR}/hw_config.c
 	)
 else()
 	add_executable(${PROJECT_NAME}
